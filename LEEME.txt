@@ -2,5 +2,5 @@ GRACIAS, DR. FELIPE DE ARRIBA - cuadro de realidad aumentada
 Sube TODO el contenido de esta carpeta (no la carpeta) a la raíz de un repositorio público de GitHub
 y activa Settings -> Pages -> rama main, carpeta / (root).
 Para probar sin imprimir: abre imagen_a_enfocar.png en una pantalla y apunta con el móvil.
-La lámina para imprimir (A4 horizontal) es lamina_A4_sin_qr.png; la versión con QR llegará después.
+La lámina para imprimir (A4 horizontal, con el QR de la gota) se entrega aparte: lamina_A4_para_imprimir.png.
 Importante: si se cambia la lámina (por ejemplo al añadir el QR), hay que sustituir también objetivo.mind.
