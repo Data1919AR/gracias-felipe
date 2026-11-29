@@ -23,8 +23,9 @@
   #hint { position: fixed; z-index: 10; left: 0; right: 0; bottom: max(24px, env(safe-area-inset-bottom));
     text-align: center; padding: 0 24px; pointer-events: none; transition: opacity .4s; }
   #hint span { display: inline-block; background: rgba(11,16,32,.78); color: var(--fg); padding: 10px 18px; border-radius: 999px; font-size: .95rem; }
-  #mute { position: fixed; z-index: 30; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
-    padding: 10px 16px; font-size: .9rem; background: rgba(11,16,32,.78); color: var(--fg); }
+  #barra { position: fixed; z-index: 30; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+    display: flex; gap: 8px; }
+  #barra button { padding: 10px 16px; font-size: .9rem; background: rgba(11,16,32,.78); color: var(--fg); }
   [hidden] { display: none !important; }
   #full { position: fixed; z-index: 30; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
     padding: 10px 16px; font-size: .9rem; background: rgba(11,16,32,.78); color: var(--fg); }
@@ -71,7 +72,7 @@
   <p id="err" hidden></p>
 </div>
 
-<button id="mute" type="button" hidden>Silenciar</button>
+<div id="barra" hidden><button id="mute" type="button">Silenciar</button><button id="salir" type="button">Salir</button></div>
 <button id="full" type="button" hidden>Pantalla completa</button>
 <!-- vídeo fuera de la escena: textura para la realidad aumentada y reproductor a pantalla completa -->
 <video id="vid" src="./video.mp4" preload="auto" playsinline webkit-playsinline crossorigin="anonymous"></video>
@@ -91,7 +92,7 @@
 
 <script>
   const $ = (id) => document.getElementById(id);
-  const scene = $("scene"), vid = $("vid"), intro = $("intro"), hint = $("hint"), mute = $("mute");
+  const scene = $("scene"), vid = $("vid"), intro = $("intro"), hint = $("hint"), mute = $("mute"), barra = $("barra");
   window.__estado = { encontrado: false, perdido: 0 };
 
   $("start").addEventListener("click", async () => {
@@ -102,7 +103,7 @@
     } catch (e) { /* se reintenta al detectar la imagen */ }
     try {
       await scene.systems["mindar-image-system"].start();
-      intro.hidden = true; hint.hidden = false; mute.hidden = false;
+      intro.hidden = true; hint.hidden = false; barra.hidden = false; $("start").disabled = false;
     } catch (e) {
       $("err").hidden = false;
       $("err").textContent = "No se pudo abrir la cámara. Revisa el permiso del navegador y que la dirección empiece por https.";
@@ -140,6 +141,18 @@
     else if (!target.object3D.visible) { estable.object3D.visible = false; vid.pause(); hint.style.opacity = 1; }
   });
   vid.addEventListener("ended", () => { if (completo) full.click(); });
+  // Salir: apaga la cámara, para el vídeo y vuelve a la pantalla de inicio
+  $("salir").addEventListener("click", async () => {
+    clearTimeout(temporizador);
+    if (completo) { completo = false; document.body.classList.remove("completo"); full.textContent = "Pantalla completa"; }
+    vid.pause(); vid.currentTime = 0;
+    estable.object3D.visible = false;
+    try { scene.systems["mindar-image-system"].stop(); } catch (e) {}
+    hint.hidden = true; barra.hidden = true; full.hidden = true;
+    intro.hidden = false;
+    // recarga limpia: deja la página lista para volver a empezar
+    setTimeout(() => location.reload(), 150);
+  });
   mute.addEventListener("click", () => {
     vid.muted = !vid.muted;
     mute.textContent = vid.muted ? "Activar sonido" : "Silenciar";
