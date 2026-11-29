@@ -23,13 +23,13 @@
   #hint { position: fixed; z-index: 10; left: 0; right: 0; bottom: max(24px, env(safe-area-inset-bottom));
     text-align: center; padding: 0 24px; pointer-events: none; transition: opacity .4s; }
   #hint span { display: inline-block; background: rgba(11,16,32,.78); color: var(--fg); padding: 10px 18px; border-radius: 999px; font-size: .95rem; }
-  #mute { position: fixed; z-index: 15; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+  #mute { position: fixed; z-index: 30; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
     padding: 10px 16px; font-size: .9rem; background: rgba(11,16,32,.78); color: var(--fg); }
   [hidden] { display: none !important; }
-  #full { position: fixed; z-index: 15; left: 50%; transform: translateX(-50%); bottom: max(20px, env(safe-area-inset-bottom));
-    padding: 12px 22px; font-size: .95rem; }
-  body.completo #vid { display: block !important; position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain;
-    background: #0b1020; z-index: 12; }
+  #full { position: fixed; z-index: 30; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
+    padding: 10px 16px; font-size: .9rem; background: rgba(11,16,32,.78); color: var(--fg); }
+  #vid { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; z-index: -1; }
+  body.completo #vid { width: 100vw; height: 100vh; height: 100dvh; opacity: 1; object-fit: contain; background: #000; z-index: 25; }
   body.completo #hint { display: none; }
   .a-enter-vr, .a-enter-ar, .a-enter-vr-button, .a-enter-ar-button { display: none !important; }
   #err { color: #ffb4a8; }
@@ -72,16 +72,15 @@
 </div>
 
 <button id="mute" type="button" hidden>Silenciar</button>
-<button id="full" type="button" hidden>Ver en pantalla completa</button>
+<button id="full" type="button" hidden>Pantalla completa</button>
+<!-- vídeo fuera de la escena: textura para la realidad aumentada y reproductor a pantalla completa -->
+<video id="vid" src="./video.mp4" preload="auto" playsinline webkit-playsinline crossorigin="anonymous"></video>
 <div id="hint" hidden><span>Apunta la cámara a la imagen del cuadro</span></div>
 
 <a-scene id="scene"
   mindar-image="imageTargetSrc: ./objetivo.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; filterMinCF: 0.001; filterBeta: 1; missTolerance: 15; warmupTolerance: 3; maxTrack: 1"
   color-space="sRGB" renderer="colorManagement: true, physicallyCorrectLights"
   vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
-  <a-assets>
-    <video id="vid" src="./video.mp4" preload="auto" playsinline webkit-playsinline crossorigin="anonymous"></video>
-  </a-assets>
   <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
   <a-entity id="target" mindar-image-target="targetIndex: 0"></a-entity>
   <!-- el vídeo va en una entidad aparte que sigue al cuadro de forma estabilizada -->
@@ -136,7 +135,7 @@
   full.addEventListener("click", () => {
     completo = !completo;
     document.body.classList.toggle("completo", completo);
-    full.textContent = completo ? "Volver al cuadro" : "Ver en pantalla completa";
+    full.textContent = completo ? "Volver al cuadro" : "Pantalla completa";
     if (completo) reproducir();
     else if (!target.object3D.visible) { estable.object3D.visible = false; vid.pause(); hint.style.opacity = 1; }
   });
