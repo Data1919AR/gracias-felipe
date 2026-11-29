@@ -26,9 +26,41 @@
   #mute { position: fixed; z-index: 15; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
     padding: 10px 16px; font-size: .9rem; background: rgba(11,16,32,.78); color: var(--fg); }
   [hidden] { display: none !important; }
+  #full { position: fixed; z-index: 15; left: 50%; transform: translateX(-50%); bottom: max(20px, env(safe-area-inset-bottom));
+    padding: 12px 22px; font-size: .95rem; }
+  body.completo #vid { display: block !important; position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain;
+    background: #0b1020; z-index: 12; }
+  body.completo #hint { display: none; }
   .a-enter-vr, .a-enter-ar, .a-enter-vr-button, .a-enter-ar-button { display: none !important; }
   #err { color: #ffb4a8; }
 </style>
+<script>
+  // Estabilizador: el vídeo sigue al cuadro con suavidad e ignora los temblores pequeños.
+  AFRAME.registerComponent("estabilizar", {
+    schema: { objetivo: { type: "selector" } },
+    init() {
+      this.p = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.s = new THREE.Vector3();
+      this.listo = false;
+    },
+    tick(t, dt) {
+      const o = this.data.objetivo.object3D, e = this.el.object3D;
+      if (!o.visible) return;
+      o.updateMatrixWorld(true);
+      o.matrixWorld.decompose(this.p, this.q, this.s);
+      if (!this.listo) { e.position.copy(this.p); e.quaternion.copy(this.q); e.scale.copy(this.s); this.listo = true; return; }
+      const tam = Math.max(this.s.x, 1e-6);
+      const dist = e.position.distanceTo(this.p) / tam;        // desplazamiento relativo al tamaño del cuadro
+      const ang = e.quaternion.angleTo(this.q);
+      // zona muerta para temblores; respuesta rápida si de verdad se mueve el móvil
+      let k = 0.10;
+      if (dist < 0.006 && ang < 0.012) k = 0.02;
+      else if (dist > 0.12 || ang > 0.25) k = 0.45;
+      const f = 1 - Math.pow(1 - k, Math.min(dt || 16, 50) / 16.7);
+      e.position.lerp(this.p, f); e.quaternion.slerp(this.q, f); e.scale.lerp(this.s, f);
+    },
+    reiniciar() { this.listo = false; }
+  });
+</script>
 </head>
 <body>
 
@@ -40,17 +72,20 @@
 </div>
 
 <button id="mute" type="button" hidden>Silenciar</button>
+<button id="full" type="button" hidden>Ver en pantalla completa</button>
 <div id="hint" hidden><span>Apunta la cámara a la imagen del cuadro</span></div>
 
 <a-scene id="scene"
-  mindar-image="imageTargetSrc: ./objetivo.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; filterMinCF: 0.0001; filterBeta: 5; missTolerance: 8; warmupTolerance: 3; maxTrack: 1"
+  mindar-image="imageTargetSrc: ./objetivo.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; filterMinCF: 0.001; filterBeta: 1; missTolerance: 15; warmupTolerance: 3; maxTrack: 1"
   color-space="sRGB" renderer="colorManagement: true, physicallyCorrectLights"
   vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
   <a-assets>
     <video id="vid" src="./video.mp4" preload="auto" playsinline webkit-playsinline crossorigin="anonymous"></video>
   </a-assets>
   <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
-  <a-entity id="target" mindar-image-target="targetIndex: 0">
+  <a-entity id="target" mindar-image-target="targetIndex: 0"></a-entity>
+  <!-- el vídeo va en una entidad aparte que sigue al cuadro de forma estabilizada -->
+  <a-entity id="estable" estabilizar="objetivo: #target" visible="false">
     <a-video id="screen" src="#vid" position="0 0 0.002" width="1.01" height="0.715"></a-video>
   </a-entity>
 </a-scene>
@@ -76,18 +111,36 @@
     }
   });
 
-  const target = $("target");
+  const target = $("target"), estable = $("estable"), full = $("full");
+  let temporizador = null, completo = false;
+  const reproducir = () => { if (vid.ended) vid.currentTime = 0; vid.play().catch(() => { vid.muted = true; vid.play(); }); };
   target.addEventListener("targetFound", () => {
     window.__estado.encontrado = true;
-    hint.style.opacity = 0;
-    if (vid.ended) vid.currentTime = 0;
-    vid.play().catch(() => { vid.muted = true; vid.play(); });
+    clearTimeout(temporizador);
+    if (!estable.object3D.visible) estable.components.estabilizar.reiniciar();
+    estable.object3D.visible = true;
+    hint.style.opacity = 0; full.hidden = false;
+    reproducir();
   });
   target.addEventListener("targetLost", () => {
     window.__estado.perdido++;
-    vid.pause();
-    hint.style.opacity = 1;
+    clearTimeout(temporizador);
+    // margen de 2 s: si la cámara lo recupera enseguida, el vídeo no se interrumpe
+    temporizador = setTimeout(() => {
+      if (completo) return;
+      estable.object3D.visible = false;
+      vid.pause();
+      hint.style.opacity = 1;
+    }, 2000);
   });
+  full.addEventListener("click", () => {
+    completo = !completo;
+    document.body.classList.toggle("completo", completo);
+    full.textContent = completo ? "Volver al cuadro" : "Ver en pantalla completa";
+    if (completo) reproducir();
+    else if (!target.object3D.visible) { estable.object3D.visible = false; vid.pause(); hint.style.opacity = 1; }
+  });
+  vid.addEventListener("ended", () => { if (completo) full.click(); });
   mute.addEventListener("click", () => {
     vid.muted = !vid.muted;
     mute.textContent = vid.muted ? "Activar sonido" : "Silenciar";
