@@ -30,9 +30,7 @@
   #full { position: fixed; z-index: 30; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
     padding: 10px 16px; font-size: .9rem; background: rgba(11,16,32,.78); color: var(--fg); }
   #vid { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; z-index: -1; }
-  body.completo #vid { left: 0; top: 0; right: 0; bottom: 0; width: 100%; height: 100%; opacity: 1; object-fit: contain; background: #000; z-index: 25; }
-  body.completo #hint { display: none; }
-  #vid:fullscreen, #vid:-webkit-full-screen { width: 100%; height: 100%; opacity: 1; object-fit: contain; background: #000; }
+
   .a-enter-vr, .a-enter-ar, .a-enter-vr-button, .a-enter-ar-button { display: none !important; }
   #err { color: #ffb4a8; }
 </style>
@@ -104,7 +102,7 @@
     } catch (e) { /* se reintenta al detectar la imagen */ }
     try {
       await scene.systems["mindar-image-system"].start();
-      intro.hidden = true; hint.hidden = false; barra.hidden = false; $("start").disabled = false;
+      intro.hidden = true; hint.hidden = false; barra.hidden = false; if (document.body.contains(full)) full.hidden = false; $("start").disabled = false;
     } catch (e) {
       $("err").hidden = false;
       $("err").textContent = "No se pudo abrir la cámara. Revisa el permiso del navegador y que la dirección empiece por https.";
@@ -120,7 +118,7 @@
     clearTimeout(temporizador);
     if (!estable.object3D.visible) estable.components.estabilizar.reiniciar();
     estable.object3D.visible = true;
-    hint.style.opacity = 0; full.hidden = false;
+    hint.style.opacity = 0;
     reproducir();
   });
   target.addEventListener("targetLost", () => {
@@ -128,49 +126,37 @@
     clearTimeout(temporizador);
     // margen de 2 s: si la cámara lo recupera enseguida, el vídeo no se interrumpe
     temporizador = setTimeout(() => {
-      if (completo) return;
       estable.object3D.visible = false;
       vid.pause();
       hint.style.opacity = 1;
     }, 2000);
   });
-  // Pantalla completa: la página entera pasa a pantalla completa (desaparece la barra del navegador)
-  // y el vídeo ocupa todo el hueco. En iPhone, que no lo permite, se abre su reproductor.
+  // Pantalla completa: oculta la barra del navegador; se sigue viendo la cámara con el cuadro y el vídeo encima
   const raiz = document.documentElement;
   const enPantallaCompleta = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   const ponerModo = (on) => {
     completo = on;
-    document.body.classList.toggle("completo", on);
-    full.textContent = on ? "Volver al cuadro" : "Pantalla completa";
-    if (on) reproducir();
-    else if (!target.object3D.visible) { estable.object3D.visible = false; vid.pause(); hint.style.opacity = 1; }
+    full.textContent = on ? "Salir de pantalla completa" : "Pantalla completa";
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 300);   // reajusta cámara y escena al nuevo tamaño
   };
   const salirPantallaCompleta = () => {
     try { if (enPantallaCompleta()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
-    try { screen.orientation.unlock(); } catch (e) {}
   };
   full.addEventListener("click", () => {
-    if (completo) { salirPantallaCompleta(); ponerModo(false); return; }
-    ponerModo(true);
+    if (enPantallaCompleta()) { salirPantallaCompleta(); return; }
     const pedir = raiz.requestFullscreen || raiz.webkitRequestFullscreen;
-    if (pedir) {
-      Promise.resolve(pedir.call(raiz, { navigationUI: "hide" }))
-        .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {}))
-        .catch(() => {});
-    } else if (vid.webkitEnterFullscreen) {
-      vid.webkitEnterFullscreen();   // iPhone
-    }
+    if (pedir) Promise.resolve(pedir.call(raiz, { navigationUI: "hide" })).catch(() => {});
   });
-  // si se sale con el gesto o la tecla atrás, vuelve al cuadro
-  const alCambiar = () => { if (completo && !enPantallaCompleta()) { try { screen.orientation.unlock(); } catch (e) {} ponerModo(false); } };
+  const alCambiar = () => ponerModo(enPantallaCompleta());
   document.addEventListener("fullscreenchange", alCambiar);
   document.addEventListener("webkitfullscreenchange", alCambiar);
-  vid.addEventListener("webkitendfullscreen", () => { if (completo) ponerModo(false); });
-  vid.addEventListener("ended", () => { if (completo) { salirPantallaCompleta(); ponerModo(false); } });
+  // en iPhone no existe esta pantalla completa: el botón no se muestra
+  if (!(raiz.requestFullscreen || raiz.webkitRequestFullscreen)) full.remove();
+  
   // Salir: apaga la cámara, para el vídeo y vuelve a la pantalla de inicio
   $("salir").addEventListener("click", async () => {
     clearTimeout(temporizador);
-    if (completo) { salirPantallaCompleta(); ponerModo(false); }
+    salirPantallaCompleta();
     vid.pause(); vid.currentTime = 0;
     estable.object3D.visible = false;
     try { scene.systems["mindar-image-system"].stop(); } catch (e) {}
